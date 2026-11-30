@@ -1,4 +1,4 @@
 build/
 site/
-src/democards
-/Manifest.toml
+src/assets/logo.png
+Manifest.toml

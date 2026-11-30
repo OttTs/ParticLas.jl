@@ -1,14 +1,21 @@
-const LANG_INFLOW_CONDITIONS = "Inflow Conditions"
-const LANG_ALTITUDE = "Altitude"
-const LANG_VELOCITY = "Velocity"
-const LANG_WALL_INTERACTION = "Wall Interaction"
-const LANG_COLLISIONS = "Collisions"
-const LANG_SPECULAR = "Specular"
-const LANG_DIFFUSE = "Diffuse"
-const LANG_PLOTTING = "Plotting"
-const LANG_MENU_OPTIONS = ["Particles", "Density", "Velocity", "Temperature"]
-const LANG_DISPLAY = "Display"
-const LANG_SHAPES = "Shapes"
-const LANG_SHAPE_LABELS = ["Triangle" "Circle"; "Random" "Capsule"]
-const LANG_REMOVE_WALLS = "Remove Walls"
-const LANG_REMOVE_PARTICLES = "Remove Particles"
+# GUI strings (English). The file is evaluated and must return a NamedTuple, see `LANGUAGES` in `src/GUI/resources.jl`.
+(
+    inflow_conditions = "Inflow Conditions",
+    altitude = "Altitude",
+    velocity = "Velocity",
+    wall_interaction = "Wall Interaction",
+    collisions = "Collisions",
+    specular = "Specular",
+    diffuse = "Diffuse",
+    plotting = "Plotting",
+    menu_options = ["Particles", "Density", "Velocity", "Temperature"],
+    display = "Display",
+    averaging = "Averaging",
+    shapes = "Shapes",
+    shape_labels = ["Triangle" "Circle"; "Diamond" "Capsule"],
+    remove_walls = "Remove Walls",
+    remove_particles = "Remove Particles",
+    play = "Play",
+    pause = "Pause",
+    footer = "© Tobias Ott, Numerical Modeling and Simulation, Institute of Space Systems, University of Stuttgart",
+)

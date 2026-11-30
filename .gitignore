@@ -1,6 +1,9 @@
-/Manifest.toml
-ParticLasApp/
+Manifest.toml
+# Standalone app (app/build.jl)
+app/dist/
 
 *.error
 
 .vscode/
+# Benchmark results (benchmark/*.jl)
+benchmark/results/

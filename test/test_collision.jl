@@ -1,40 +1,37 @@
-@testset "Collisions" begin
-    species = ParticLas.Species(1E21, 6.63E-26, 273, 0.77; ref_diameter=4.05E-10)
-    # Add 10000 random particles
-    particles = ParticLas.AllocatedVector(ParticLas.Particle, 10^6)
-    for i in 1:10000
-        p = ParticLas.additem!(particles)
-        p.position = (0, 0)
-        p.velocity = (randn(), randn(), randn())
-        p.index = CartesianIndex(1, 1)
+@testset "collisions" begin
+    sim = Simulation(Config(max_particles=20_000, weighting=1E12)) # dense → high relaxation probability
+    (; particles, mesh) = sim
+    I = CartesianIndex(1, 1)
+    c = S.linear_index(I, mesh)
+    N = 10_000
+
+    # Random particles in a single cell
+    for i in 1:N
+        particles.position[i] = S.Point2(0.005, 0.005) # in cell (1, 1)
+        particles.velocity[i] = S.Vec3(100 + 1000randn(), 200 + 1000randn(), 300 + 1000randn())
     end
+    particles.n = N
+    S.sort_particles!(particles, mesh)
+    moments() = S.calculate_moments(S.sum_velocities(particles.velocity, 1:N)...)
+    _, u₀, σ₀² = moments()
+    v₀ = particles.velocity[1:N]
 
-    # Set the mean and variance for the particles
-    mesh = ParticLas.Mesh((1, 1), (1, 1))
-    mesh.cells[1,1].bulk_velocity = ParticLas.Vec{3, Float64}(100, 200, 300)
-    mesh.cells[1,1].scale_parameter = 1E3
-    ParticLas.sum_up_particles!(particles, mesh, 1)
-    ParticLas.conservation_parameters!(mesh, 1)
-    ParticLas.conservation_step!(particles, mesh)
+    # Without relaxation: only the macroscopic values are calculated
+    S.collide_particles!(sim; relax=false)
+    @test particles.velocity[1:N] == v₀
+    @test mesh.∑v⁰[I] == N
+    @test mesh.velocity[I] ≈ u₀ rtol=1E-6
+    @test mesh.scale_parameter[I]^2 ≈ σ₀² rtol=1E-6
+    @test mesh.temperature[I] ≈ σ₀² * S.MASS / S.BOLTZMANN_CONST
+    @test 0 < mesh.relaxation_probability[I] <= 1
+    @test all(iszero, mesh.density[2:end]) # all other cells are empty
 
-    ParticLas.sum_up_particles!(particles, mesh, 1)
-    N, u, σ² = ParticLas.calculate_moments(mesh.cells[1,1].raw_moments)
-    @test N == length(particles)
-    @test u ≈ mesh.cells[1,1].bulk_velocity
-    @test σ² ≈ mesh.cells[1,1].scale_parameter^2
-
-    # test relaxation...
-    Δt = 1E-9
-    ρ = species.weighting * species.mass * N
-    T = ParticLas.temperature(σ², species)
-    P = ParticLas.relaxation_probability(ρ, T, Δt, species)
-    mesh.cells[1,1].bulk_velocity = u
-    mesh.cells[1,1].relaxation_probability = P
-    mesh.cells[1,1].scale_parameter = √σ²
-    ParticLas.relax_particles!(particles, mesh)
-    ParticLas.sum_up_particles!(particles, mesh, 1)
-    N, u, σ² = ParticLas.calculate_moments(mesh.cells[1,1].raw_moments)
-    @test isapprox(N, length(particles); rtol=0.1)
-    @test isapprox(u, mesh.cells[1,1].bulk_velocity; rtol=0.1)
-    @test isapprox(σ², mesh.cells[1,1].scale_parameter^2; rtol=0.1)
+    # With relaxation: velocities change, but momentum and energy are conserved exactly
+    S.collide_particles!(sim; relax=true)
+    changed = count(particles.velocity[1:N] .!= v₀)
+    @test changed > 0.5 * mesh.relaxation_probability[I] * N
+    n, u, σ² = moments()
+    @test n == N
+    @test u ≈ u₀ rtol=1E-5 # exact up to the rounding of the stored velocities
+    @test σ² ≈ σ₀² rtol=1E-5
 end

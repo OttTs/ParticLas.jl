@@ -1,14 +1,21 @@
-const LANG_INFLOW_CONDITIONS = "Flugbedingungen"
-const LANG_ALTITUDE = "Höhe"
-const LANG_VELOCITY = "Geschwindigkeit"
-const LANG_WALL_INTERACTION = "Wandinteraktion"
-const LANG_COLLISIONS = "Kollisionen"
-const LANG_SPECULAR = "Spiegelnd"
-const LANG_DIFFUSE = "Diffus"
-const LANG_PLOTTING = "Darstellung"
-const LANG_MENU_OPTIONS = ["Partikel", "Dichte", "Geschwindigkeit", "Temperatur"]
-const LANG_DISPLAY = "Zeige"
-const LANG_SHAPES = "Formen"
-const LANG_SHAPE_LABELS = ["Dreieck" "Kreis"; "Zufall" "Kapsel"]
-const LANG_REMOVE_WALLS = "Wände löschen"
-const LANG_REMOVE_PARTICLES = "Partikel löschen"
+# GUI strings (German). The file is evaluated and must return a NamedTuple, see `LANGUAGES` in `src/GUI/resources.jl`.
+(
+    inflow_conditions = "Flugbedingungen",
+    altitude = "Höhe",
+    velocity = "Geschwindigkeit",
+    wall_interaction = "Wandinteraktion",
+    collisions = "Kollisionen",
+    specular = "Spiegelnd",
+    diffuse = "Diffus",
+    plotting = "Darstellung",
+    menu_options = ["Partikel", "Dichte", "Geschwindigkeit", "Temperatur"],
+    display = "Zeige",
+    averaging = "Mittelung",
+    shapes = "Formen",
+    shape_labels = ["Dreieck" "Kreis"; "Raute" "Kapsel"],
+    remove_walls = "Wände löschen",
+    remove_particles = "Partikel löschen",
+    play = "Start",
+    pause = "Pause",
+    footer = "© Tobias Ott, Numerische Modellierung und Simulation, Institut für Raumfahrtsysteme, Universität Stuttgart",
+)

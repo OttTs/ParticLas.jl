@@ -1,115 +1,107 @@
+"""
+    ParticLas
+
+Interactive particle simulation of a rarefied gas flow (e.g. the atmosphere at 80–110 km altitude)
+around objects drawn by the user. Start with [`run_particlas`](@ref).
+
+Structure:
+- [`ParticLas.Solver`](@ref): the simulation, independent of the GUI
+- [`ParticLas.GUI`](@ref): the window (Dear ImGui, OpenGL): display, menu, autopilot
+- this module: configuration, communication between simulation and GUI, entry points
+"""
 module ParticLas
 
-export create_app, run_particlas
+export run_particlas, Config
+# Solver
+export Simulation, step!, seed_particles!, set_conditions!, add_walls!, delete_walls!, num_particles
+export altitude_to_density, Point2
+# GUI
+export BENCHMARK_SCENARIO, summarize_frame_log
 
-using GLMakie: Point2, Point2f, Vec, Vec2, Vec3, RGBf, Observable
-import GLMakie
-import GLMakie.GLFW
-using LinearAlgebra
-using StaticArrays: @SMatrix
-using SpecialFunctions: erf
-using Printf: @sprintf
-import PackageCompiler
+using GeometryBasics: Point2f, Vec3
+using LinearAlgebra: norm
+using Random
+using TimerOutputs: @timeit
+import Polyester # see `main` (trimming)
 
+include("Solver/Solver.jl")
+using .Solver
+using .Solver: WEIGHTING, DEFAULT_MAX_PARTICLES, DEFAULT_TIME_STEP, DEFAULT_ALTITUDE, DEFAULT_VELOCITY,
+    DEFAULT_ACCOMMODATION_COEFFICIENT, DEFAULT_ASPECT_RATIO, CELL_SUBDIVISION, BOLTZMANN_CONST, calculate_moments
 
-include("constants.jl")
-include("communication.jl")
-include("simulation.jl")
-include("gui.jl")
+include("config.jl")          # Config: runtime settings
+include("channel.jl")         # SwapChannel: data exchange between simulation and GUI
+include("simulation_loop.jl") # run_simulation: the simulation task
 
+include("GUI/GUI.jl")
+using .GUI
+
+include("app.jl")             # entry point of the standalone app (juliac)
 
 """
-    create_app(dst=nothing)
+    run_particlas(lang="english"; kwargs...)
 
-Create an executable to run ParticLas as a standalone app.
-Use the optional argument `dst` to specify the path of the compiled app.
+Start ParticLas: the simulation runs in a background task, the GUI on the calling thread.
+Returns the [`Simulation`](@ref) when the window is closed; with `timings=true`, inspect `sim.timer`.
+`lang` selects the language (`"english"`, `"german"`, see `languages/`).
+Keyword arguments are passed to [`Config`](@ref), e.g. `weighting`, `seed`, `show_stats`, `fullscreen`,
+`resolution`, `vsync`.
+
+Start Julia with several threads (e.g. `julia -t auto`): the simulation uses all default threads.
 
 # Examples
 ```julia-repl
-julia> create_app()
-julia> create_app("/home/myuser/ParticLasApp")
-julia> create_app("C:\\Program Files\\ParticLasApp")
+julia> run_particlas()
+julia> sim = run_particlas("german"; show_stats=true, timings=true)
+julia> run_particlas(; scenario=BENCHMARK_SCENARIO, log="frames.csv", seed=1)
 ```
 """
-function create_app(dst=nothing)
-    pkg_path = string(split(pathof(ParticLas), "/src")[1])
-    isnothing(dst) && (dst = string(pkg_path, "/ParticLasApp"))
-    dst = string(rstrip(dst, '/'))
-    PackageCompiler.create_app(pkg_path, dst,
-        precompile_execution_file=pkg_path * "/precompile.jl",
-        include_lazy_artifacts=true,
-        force=true
-    )
-    cp(pkg_path * "/logos", dst * "/bin/logos")
-    cp(pkg_path * "/examples", dst * "/bin/examples")
-    cp(pkg_path * "/languages", dst * "/bin/languages")
+function run_particlas(lang::AbstractString="english"; kwargs...)
+    config = Config(; kwargs...)
+    actions = isnothing(config.scenario) ? GUI.Action[] : GUI.parse_scenario(config.scenario)
+    return run_app(config, GUI.get_strings(lang), actions)
 end
 
-# TODO num_threads is given by Threads.nthreads(:default)
-
-function julia_main()::Cint
-    if length(ARGS) ≥ 1
-        lang = ARGS[1]
-        if length(ARGS) ≥ 2
-            pdir = ARGS[2]
-        else
-            pdir = ""
-        end
-    else
-        lang="english"
-        pdir = ""
-    end
-    run_particlas(lang, pdir)
-    return 0
-end
-
-function run_particlas(lang="english", particlas_path=string(split(pathof(ParticLas), "src")[1]))
-
-
-    mesh, species, time_step, barrier = setup_simulation()
-    gui_data = setup_gui(lang, particlas_path)
-
-    channel = SwapChannel(CommunicationData)
-
-
-    # Add simulation threads
-    for threadid in 1:(Threads.nthreads(:default))
-        Threads.@spawn :default try
-            particles = AllocatedVector(Particle, MAX_NUM_PARTICLES_PER_THREAD)
-            simulation_thread(
-                particles,
-                mesh,
-                species,
-                time_step,
-                barrier,
-                channel,
-                threadid
-            )
-        catch e
-            io = open(string(threadid, "_sim.error"), "w")
-            showerror(io, e, catch_backtrace())
-            close(io)
-            sleep(0.2)
-            raise_error(barrier)
-            raise_error(channel)
-        end
-    end
-
-    # Start GUI renderloop
+function run_app(config::Config, strings::GUI.Strings, actions::Vector{GUI.Action})
+    # The RNGs of the simulation are derived from the global RNG
+    isnothing(config.seed) || Random.seed!(config.seed)
+    # The window comes first: the domain gets the aspect ratio of its display area, so that the
+    # display shows the domain undistorted, whatever the size of the screen or window
+    window = GUI.open_window(config)
     try
-        renderloop(gui_data, channel)
-    catch e
-        io = open(string("gui.error"), "w")
-        showerror(io, e, catch_backtrace())
-        close(io)
-        sleep(0.2)
-        raise_error(channel)
+        sim = Simulation(config; aspect_ratio=GUI.display_aspect_ratio(window))
+        channel = SwapChannel(3, config.max_particles, sim.mesh.num_grid_cells)
+        SIMULATION_ERROR[] = nothing
+        task = Threads.@spawn :default simulation_task(sim, channel)
+        try
+            GUI.run_gui(window, sim.mesh.length, channel, config, strings, actions)
+        finally
+            close(channel) # stops the simulation
+            wait(task)
+        end
+        isnothing(SIMULATION_ERROR[]) || error("Simulation crashed, see ParticLas.last_simulation_error()")
+        return sim
     finally
-        GLFW.make_windowed!(gui_data.screen.glscreen)
-        close(gui_data.screen; reuse=false)
+        GUI.close_window(window)
     end
 end
 
-frametime() = (time_ns() / 1e9) * FPS
+"""Run the simulation loop. If it crashes, the error is kept and the channel is closed, which closes the GUI."""
+function simulation_task(sim::Simulation, channel::SwapChannel)
+    try
+        run_simulation(sim, channel)
+    catch e
+        # Kept for `last_simulation_error()` (showing it here is not trimmable)
+        SIMULATION_ERROR[] = (e, catch_backtrace())
+        close(channel)
+    end
+    return nothing
+end
+
+const SIMULATION_ERROR = Ref{Any}(nothing)
+
+"""The error of the simulation task of the last run (with its backtrace), or `nothing`."""
+last_simulation_error() =
+    isnothing(SIMULATION_ERROR[]) ? nothing : CapturedException(SIMULATION_ERROR[]...)
 
 end

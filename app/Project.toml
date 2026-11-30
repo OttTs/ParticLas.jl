@@ -1,0 +1,19 @@
+# Environment of the standalone app (compiled by build.jl). ParticLas is used from its location
+# in the repository, so that it finds the languages, examples, logos and font to embed (juliac
+# compiles a copy of this environment in a temporary directory).
+#
+# Bzip2_jll and Libiconv_jll are only pinned: on Linux, GLFW_jll pulls them in (via libdecor,
+# Cairo, Glib, FreeType). Their newer versions are built on LazyJLLWrappers, whose generated
+# `__init__` is not trim-safe (`juliac --trim=safe` fails). The pinned versions still use
+# JLLWrappers. Windows does not load them.
+[deps]
+Bzip2_jll = "6e34b625-4abd-537c-b88f-471c36dfa7a0"
+Libiconv_jll = "94ce4f54-9a6c-5748-9c1c-f9c7231a4531"
+ParticLas = "1cf070db-7709-424d-b906-ac2684d64932"
+
+[compat]
+Bzip2_jll = "=1.0.9"
+Libiconv_jll = "~1.17"
+
+[sources]
+ParticLas = {path = ".."}
